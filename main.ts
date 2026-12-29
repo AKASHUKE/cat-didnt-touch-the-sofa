@@ -3,7 +3,7 @@
 // eyes wide with innocence. The cushion — cat-shaped dent, claw
 // scratches, a snowfall of orange fur, one pillow knocked to the
 // floor — tells the other story. No text, no collage, no panels.
-import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,5 +30,27 @@ if (!existsSync(dest) || statSync(dest).size !== size) {
   throw new Error("copied entry.jpg does not match image.jpg");
 }
 
+// Read the JPEG's SOF marker for its pixel dimensions, so the summary
+// can report size in both bytes and pixels without any dependency.
+function jpegDimensions(path) {
+  const buf = readFileSync(path);
+  let offset = 2; // skip SOI (FF D8)
+  while (offset + 9 < buf.length) {
+    if (buf[offset] !== 0xff) break;
+    const marker = buf[offset + 1];
+    const length = buf.readUInt16BE(offset + 2);
+    // SOF0/SOF1/SOF2 carry height then width after precision byte.
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      const height = buf.readUInt16BE(offset + 5);
+      const width = buf.readUInt16BE(offset + 7);
+      return `${width}x${height}px`;
+    }
+    offset += 2 + length;
+  }
+  return "unknown dimensions";
+}
+
 console.log("The cat did not touch the sofa. The sofa disagrees.");
-console.log(`entry.jpg written to ${dest} (${size} bytes, one image, no text)`);
+console.log(
+  `entry.jpg written to ${dest} (${size} bytes, ${jpegDimensions(source)}, one image, no text)`,
+);
